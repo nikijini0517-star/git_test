@@ -1,4 +1,5 @@
-const API_URL = "https://geocoding-api.open-meteo.com/v1/search";
+const GEOCODING_URL = "https://geocoding-api.open-meteo.com/v1/search";
+const FORECAST_URL = "https://api.open-meteo.com/v1/forecast";
 const MAX_RESULTS = 10;
 
 // API에는 한국 도시가 "서울특별시", "수원시"처럼 정식 명칭으로 등록되어 있어
@@ -16,10 +17,25 @@ const latitude = document.querySelector("#latitude");
 const longitude = document.querySelector("#longitude");
 const copyButton = document.querySelector("#copy-button");
 const mapLink = document.querySelector("#map-link");
+const weatherStatus = document.querySelector("#weather-status");
+const weatherValues = document.querySelector("#weather-values");
+const temperature = document.querySelector("#temperature");
+const humidity = document.querySelector("#humidity");
+const precipitation = document.querySelector("#precipitation");
+const precipitationLabel = document.querySelector("#precipitation-label");
 const candidates = document.querySelector("#candidates");
 const candidateList = document.querySelector("#candidate-list");
 
 let currentRequest = null;
+let weatherRequest = null;
+
+async function fetchJson(url, params, signal) {
+  const response = await fetch(`${url}?${params}`, { signal });
+  if (!response.ok) {
+    throw new Error(`Open-Meteo API 오류: ${response.status}`);
+  }
+  return response.json();
+}
 
 async function fetchPlaces(name, signal) {
   const params = new URLSearchParams({
@@ -28,12 +44,18 @@ async function fetchPlaces(name, signal) {
     language: "ko",
     format: "json",
   });
-  const response = await fetch(`${API_URL}?${params}`, { signal });
-  if (!response.ok) {
-    throw new Error(`Open-Meteo API 오류: ${response.status}`);
-  }
-  const data = await response.json();
+  const data = await fetchJson(GEOCODING_URL, params, signal);
   return data.results ?? []; // 결과가 없으면 results 필드 자체가 없다.
+}
+
+function fetchWeather(place, signal) {
+  const params = new URLSearchParams({
+    latitude: place.latitude,
+    longitude: place.longitude,
+    current: "temperature_2m,relative_humidity_2m,precipitation",
+    timezone: "auto", // 시각을 해당 위치의 현지 시각으로 받는다.
+  });
+  return fetchJson(FORECAST_URL, params, signal);
 }
 
 async function searchPlaces(query, signal) {
@@ -71,6 +93,38 @@ function setStatus(message, isError = false) {
   statusText.classList.toggle("error", isError);
 }
 
+function setWeatherStatus(message, isError = false) {
+  weatherStatus.textContent = message;
+  weatherStatus.classList.toggle("error", isError);
+}
+
+async function showWeather(place) {
+  // 다른 위치를 고르면 이전 위치의 날씨 요청은 취소한다.
+  weatherRequest?.abort();
+  const request = new AbortController();
+  weatherRequest = request;
+
+  weatherValues.hidden = true;
+  setWeatherStatus("날씨를 불러오는 중…");
+
+  try {
+    const { current, current_units: units } = await fetchWeather(place, request.signal);
+    if (request.signal.aborted) return;
+
+    temperature.textContent = `${current.temperature_2m}${units.temperature_2m}`;
+    humidity.textContent = `${current.relative_humidity_2m}${units.relative_humidity_2m}`;
+    precipitation.textContent = `${current.precipitation} ${units.precipitation}`;
+    // 강수량은 순간값이 아니라 직전 interval초 동안의 합계다.
+    precipitationLabel.textContent = `강수량 (최근 ${current.interval / 60}분)`;
+    weatherValues.hidden = false;
+    setWeatherStatus(`현지 시각 ${current.time.replace("T", " ")} 기준`);
+  } catch (error) {
+    if (request.signal.aborted) return;
+    console.error(error);
+    setWeatherStatus("날씨를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.", true);
+  }
+}
+
 function showPlace(place) {
   placeName.textContent = place.name;
   placeRegion.textContent = getRegion(place);
@@ -80,6 +134,7 @@ function showPlace(place) {
     `https://www.openstreetmap.org/?mlat=${place.latitude}&mlon=${place.longitude}` +
     `#map=12/${place.latitude}/${place.longitude}`;
   result.hidden = false;
+  showWeather(place);
 }
 
 function showCandidates(places) {

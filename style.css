@@ -156,6 +156,35 @@ a {
   color: var(--accent);
 }
 
+#weather {
+  margin-top: 1.5rem;
+  padding-top: 1.25rem;
+  border-top: 1px solid var(--border);
+}
+
+#weather h3 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+#weather-status {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+#weather-status.error {
+  color: var(--error);
+}
+
+#weather dl {
+  margin: 0.75rem 0 0;
+}
+
+#weather dd {
+  font-size: 1.5rem;
+}
+
 #candidates h2 {
   margin: 2rem 0 0.5rem;
   font-size: 1rem;
